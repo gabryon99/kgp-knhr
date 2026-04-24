@@ -10,20 +10,26 @@ import me.gabryon.kgp.properties.OrcProvider
 import me.gabryon.kgp.watcher.ReloadClient
 import me.gabryon.kgp.watcher.ManifestReader
 import org.gradle.api.plugins.ExtensionAware
+import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.dsl.KotlinNativeBinaryContainer
 import org.jetbrains.kotlin.gradle.plugin.mpp.Executable
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+import org.jetbrains.kotlin.gradle.tasks.KotlinNativeLink
 import org.jetbrains.kotlin.konan.target.KonanTarget
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.name
-import java.nio.file.Path
 import kotlin.io.path.ExperimentalPathApi
-import kotlin.io.path.absolutePathString
 import java.io.File
+import kotlin.io.path.deleteRecursively
+import kotlin.io.path.moveTo
+import kotlin.io.resolve
+import kotlin.text.get
 
 private val NATIVE_HR_ENABLED_TARGETS: Set<KonanTarget> = setOf(
-    KonanTarget.MACOS_ARM64 // At the time of writing, only macOsArm64 supports native hot-reload.
+    KonanTarget.MACOS_ARM64, // At the time of writing, only macOsArm64 supports native hot-reload.
+    KonanTarget.IOS_SIMULATOR_ARM64
 )
 
 fun KotlinNativeTarget.hotReload(configure: NativeHotReloadExtension.() -> Unit) {
@@ -51,24 +57,29 @@ fun KotlinNativeTarget.hotReload(configure: NativeHotReloadExtension.() -> Unit)
 
     ext.validateProperties()
 
+    binaries.configureHostFramework(ext)
     binaries.configureHostExecutable(ext)
     binaries.configureGuestObjects(ext)
 }
 
+private fun KotlinNativeBinaryContainer.configureHostFramework(ext: NativeHotReloadExtension) {
+    val existingFramework = target.binaries.findFramework("", NativeBuildType.DEBUG.name)
+    if (existingFramework == null) {
+        println("Could not find base framework, will not create hot-reload target...")
+        return
+    }
+
+    // TODO: use the baseName in the final name
+    val baseName = existingFramework.baseName
+
+    framework("host", listOf(DEBUG)) {
+        linkTaskProvider.configureProviderForHostMode(ext)
+    }
+}
+
 private fun KotlinNativeBinaryContainer.configureHostExecutable(ext: NativeHotReloadExtension) {
     executable("host", listOf(DEBUG)) {
-        linkTaskProvider.configure {
-            toolOptions {
-                freeCompilerArgs.apply {
-                    add("-Xhot-reload-split=host")
-                    if (ext.debugRuntime.get()) {
-                        add("-Xbinary=stripDebugInfoFromNativeLibs=false")
-                        add("-Xruntime-logs=hotReloader=debug")
-                        add("-Xverbose-phases=Linker")
-                    }
-                }
-            }
-        }
+        linkTaskProvider.configureProviderForHostMode(ext)
 
         // Configure proper path for bootstrap object
         val bootstrapFile = linkTaskProvider.flatMap { it.outputFile }
@@ -79,6 +90,25 @@ private fun KotlinNativeBinaryContainer.configureHostExecutable(ext: NativeHotRe
         ext.bootstrapFile.set(File(bootstrapFile))
 
         configureEnvVariables(ext)
+    }
+}
+
+private fun TaskProvider<out KotlinNativeLink>.configureProviderForHostMode(
+    ext: NativeHotReloadExtension,
+    extraTask: (KotlinNativeLink.() -> Unit)? = null
+) {
+    configure {
+        toolOptions {
+            freeCompilerArgs.apply {
+                add("-Xhot-reload-split=host")
+                if (ext.debugRuntime.get()) {
+                    add("-Xbinary=stripDebugInfoFromNativeLibs=false")
+                    add("-Xruntime-logs=hotReloader=debug")
+                    add("-Xverbose-phases=Linker")
+                }
+            }
+        }
+        if (extraTask != null) extraTask()
     }
 }
 
