@@ -5,6 +5,7 @@ package me.gabryon.kgp.watcher
 import org.gradle.api.logging.Logger
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileAttribute
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.absolutePathString
 import kotlin.io.path.createDirectory
@@ -54,7 +55,9 @@ class ManifestReader(
                 }
 
                 val subfolder = archivePath.parent.resolve(archivePath.nameWithoutExtension)
-                    .createDirectory()
+                runCatching {
+                    subfolder.createDirectory()
+                }
                 archivePath.extractStaticArchiveAt(subfolder)
 
                 // Add to the collection only the object files

@@ -133,7 +133,7 @@ private fun KotlinNativeBinaryContainer.configureGuestObjects(ext: NativeHotRelo
         val sendTask = project.tasks.register<SendHotReloadRequestTask>(
             "send${binaryName.replaceFirstChar { it.uppercase() }}HotReloadRequest",
         ) {
-            onlyIf { project.gradle.startParameter.isContinuous }
+            onlyIf { linkProvider.get().didWork }
             linkOutputDir.set(
                 project.layout.dir(linkProvider.map { it.outputFile.get().parentFile })
             )
