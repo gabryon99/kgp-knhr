@@ -7,7 +7,7 @@ group = "me.gabryon"
 version = "0.1.0-SNAPSHOT"
 
 repositories {
-    maven(file("/Users/Gabriele.Pappalardo/hack/work/kotlin/build/repo"))
+    mavenLocal()
     mavenCentral()
 }
 
